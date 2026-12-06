@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+figures/
+*.joblib
+*.keras
+*.npz
+*.csv
+*.jsonl
+capture.pcapng
+flux.csv
