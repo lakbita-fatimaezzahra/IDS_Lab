@@ -1,11 +1,12 @@
-"""Analyse un PCAP : prediction ML et regles heuristiques, dans deux champs separes."""
+﻿"""Analyse un PCAP : prediction ML et regles heuristiques, dans deux champs separes."""
 import sys, json
 from datetime import datetime
 import joblib
+import os
 from common import FEATURES
 from extract import read_flows, features
 
-CIBLE = "192.168.100.10"
+CIBLE = "192.168.195.128"
 
 def regles(df):
     out = []
@@ -28,8 +29,10 @@ print("Modele utilise pour la simulation : XGBoost")
 df["proba_ml"] = model.predict_proba(df[FEATURES])[:, 1].astype(float).round(3)
 df["ml"] = ["attaque" if p >= 0.5 else "normal" for p in df.proba_ml]
 df["regle"] = regles(df)
-with open("events.jsonl", "w", encoding="utf-8") as out:
+scenario = os.path.splitext(os.path.basename(sys.argv[1]))[0]
+with open("events.jsonl", "a", encoding="utf-8") as out:
     for r in df.to_dict("records"):
         r["time"] = datetime.fromtimestamp(r["time"]).strftime("%H:%M:%S")
+        r["scenario"] = scenario
         out.write(json.dumps(r) + "\n")
 print(df[["src", "dport", "protocol_type", "flag", "ml", "proba_ml", "regle"]].to_string(index=False))

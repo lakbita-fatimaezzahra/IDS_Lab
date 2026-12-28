@@ -1,6 +1,7 @@
 """Tableau de bord local : http://127.0.0.1:5000"""
+
 import json, os
-from flask import Flask, render_template_string
+from flask import Flask, render_template_string, request
 
 app = Flask(__name__)
 PAGE = """<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5">
@@ -44,25 +45,48 @@ PAGE = """<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" conten
   <h1>🛡️ Tableau de bord IDS</h1>
   <span class="maj">Actualisation automatique toutes les 5 s</span>
 </header>
+<div style="padding:12px 28px 0"><select onchange="location.href='/?scenario='+this.value" style="background:#17212c;color:#e6edf3;border:1px solid #2b3a4d;border-radius:6px;padding:6px 10px">
+  <option value="">Tous les scénarios</option>
+  {% for s in scenarios %}<option value="{{s}}" {{'selected' if s==filtre}}>{{s}}</option>{% endfor %}
+</select></div>
 <main>
   <div class="cartes">
     <div class="carte"><div class="n">{{e|length}}</div><div class="l">Flux affichés</div></div>
     <div class="carte {{'alerte' if ml else 'ok'}}"><div class="n">{{ml}}</div><div class="l">Alertes ML (XGBoost)</div></div>
     <div class="carte {{'alerte' if rg else 'ok'}}"><div class="n">{{rg}}</div><div class="l">Alertes règles</div></div>
   </div>
+<div class="tablewrap" style="margin-bottom:22px;padding:18px">
+  <canvas id="graphe" height="90"></canvas>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+new Chart(document.getElementById('graphe'), {
+  type: 'bar',
+  data: {
+    labels: {{ scenarios|tojson }},
+    datasets: [
+      {label: 'Alertes ML', backgroundColor: '#2f6fdb',
+       data: {{ scenarios|map('from_scenario_ml')|list|tojson if false else compte_ml|tojson }}},
+      {label: 'Alertes règles', backgroundColor: '#e5484d',
+       data: {{ compte_regles|tojson }}}
+    ]
+  },
+  options: {scales: {y: {beginAtZero: true}}, plugins: {legend: {labels: {color: '#e6edf3'}}}}
+});
+</script>
   <div class="tablewrap">
   {% if e %}
   <table>
-    <thead><tr><th>Heure</th><th>Source</th><th>Port</th><th>Proto</th><th>Flag</th><th>ML</th><th>Probabilité</th><th>Règle</th></tr></thead>
+    <thead><tr><th>Scénario</th><th>Heure</th><th>Source</th><th>Port</th><th>Proto</th><th>Flag</th><th>ML</th><th>Probabilité</th><th>Règle</th></tr></thead>
     <tbody>
     {% for x in e|reverse %}
       <tr class="{{'alerte' if x.ml=='attaque' or x.regle}}">
-        <td>{{x.time}}</td><td>{{x.src}}</td><td>{{x.dport}}</td><td>{{x.protocol_type}}</td><td>{{x.flag}}</td>
-        <td><span class="badge {{x.ml}}">{{x.ml}}</span></td>
-        <td><span class="barre"><i style="width:{{(x.proba_ml*100)|round|int}}%"></i></span>{{"%.3f"|format(x.proba_ml)}}</td>
-        <td class="regle">{{x.regle}}</td>
-      </tr>
-    {% endfor %}
+  <td>{{x.scenario}}</td><td>{{x.time}}</td><td>{{x.src}}</td><td>{{x.dport}}</td><td>{{x.protocol_type}}</td><td>{{x.flag}}</td>
+  <td><span class="badge {{x.ml}}">{{x.ml}}</span></td>
+  <td><span class="barre"><i style="width:{{(x.proba_ml*100)|round|int}}%"></i></span>{{"%.3f"|format(x.proba_ml)}}</td>
+  <td class="regle">{{x.regle}}</td>
+</tr>
+{% endfor %}
     </tbody>
   </table>
   {% else %}
@@ -72,13 +96,23 @@ PAGE = """<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" conten
 </main>"""
 
 @app.route("/")
+@app.route("/")
+
 def index():
     e = []
     if os.path.exists("events.jsonl"):
         with open("events.jsonl", encoding="utf-8") as f:
             e = [json.loads(l) for l in f if l.strip()]
-    return render_template_string(PAGE, e=e, ml=sum(x["ml"] == "attaque" for x in e),
+    scenarios = sorted(set(x["scenario"] for x in e))
+    filtre = request.args.get("scenario", "")
+    if filtre:
+        e = [x for x in e if x["scenario"] == filtre]
+    compte_ml = [sum(1 for x in e if x["scenario"] == s and x["ml"] == "attaque") for s in scenarios]
+    compte_regles = [sum(1 for x in e if x["scenario"] == s and x["regle"]) for s in scenarios]
+    return render_template_string(PAGE, e=e, scenarios=scenarios, filtre=filtre,
+                                  compte_ml=compte_ml, compte_regles=compte_regles,
+                                  ml=sum(x["ml"] == "attaque" for x in e),
                                   rg=sum(bool(x["regle"]) for x in e))
-
+    
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000)

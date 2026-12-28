@@ -1,3 +1,4 @@
+
 # Laboratoire IDS avec Machine Learning — README
 
 Projet : détection d'intrusion réseau (NSL-KDD, ML/DL) testée sur un laboratoire
@@ -130,3 +131,6 @@ Puis ouvrir `http://127.0.0.1:5000` dans un navigateur.
   mettre à jour `events.jsonl`.
 - Toutes les commandes PowerShell s'exécutent dans la VM Windows, jamais sur
   la machine physique.
+
+# IDS_Lab
+
